@@ -1,0 +1,16 @@
+{
+  "short_name": "CHrexas Cafe",
+  "name": "CHrexas Cafe - Fresh Food, Fast Delivery",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#F8F9FA",
+  "theme_color": "#C0392B",
+  "display": "standalone",
+  "orientation": "portrait"
+}

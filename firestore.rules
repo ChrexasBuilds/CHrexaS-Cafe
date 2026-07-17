@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid))
+          .data.role == 'admin';
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isNotBlocked() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        !get(/databases/$(database)/documents/users/$(request.auth.uid))
+          .data.isBlocked;
+    }
+
+    // Users
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if request.auth != null && request.auth.uid == uid;
+      allow update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+
+      match /addresses/{addrId} {
+        allow read, write: if isOwner(uid) || isAdmin();
+      }
+    }
+
+    // Categories & Menu Items — public read, admin write
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /menuItems/{itemId} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      match /reviews/{reviewId} {
+        allow read: if resource.data.isApproved == true || isAdmin();
+        allow create: if request.auth != null && isNotBlocked();
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Orders — customer creates own orders, admin reads/updates all
+    match /orders/{orderId} {
+      allow read: if request.auth != null &&
+        (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if request.auth != null && isNotBlocked()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.paymentMethod == 'cod'
+        && request.resource.data.status == 'pending';
+
+      // Only admin can change status
+      allow update: if isAdmin();
+    }
+
+    // Coupons — authenticated users read, admin write,
+    // customers can atomically update usageCount+usedByUsers only
+    match /coupons/{code} {
+      allow read: if request.auth != null;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() ||
+        (request.auth != null && isNotBlocked() &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['usageCount', 'usedByUsers']));
+    }
+
+    // Reviews — public read approved, authenticated write, admin update
+    match /reviews/{reviewId} {
+      allow read: if resource.data.isApproved == true || isAdmin();
+      allow create: if request.auth != null && isNotBlocked();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Banners — public read, admin write
+    match /banners/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Settings — public read (maintenance mode check), admin write
+    match /settings/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Analytics — admin only
+    match /analytics/{doc=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
